@@ -2,7 +2,7 @@ fx_version 'cerulean'
 game 'gta5'
 
 name 'pvp-combat-hotzones'
-description 'Hotzone rounds and combat-log protection'
+description 'Hotzone rounds with immediate leave and no combat-log cash penalty'
 version '1.0.0'
 
 lua54 'yes'

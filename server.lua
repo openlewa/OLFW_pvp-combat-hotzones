@@ -112,61 +112,6 @@ local function removeParticipant(src)
     playerSession[src] = nil
 end
 
-local function getCombatPartners(src)
-    local partnerMap = combatPartners[src]
-    if not partnerMap then return {} end
-
-    local activePartners = {}
-    local timestamp = now()
-    for partner, expiresAt in pairs(partnerMap) do
-        if expiresAt > timestamp and GetPlayerPing(partner) > 0 then
-            activePartners[#activePartners + 1] = partner
-        end
-    end
-
-    return activePartners
-end
-
-local function tryDeductCombatLogPenalty(src, amount)
-    local player = getPlayer(src)
-    if player then
-        local deducted = 0
-        local cash = player.cash or 0
-        local bank = player.bank or 0
-        local remaining = amount
-
-        if cash > 0 then
-            local cashTake = math.min(cash, remaining)
-            if player.deductMoney('cash', cashTake, 'hotzone-combat-log') then
-                deducted += cashTake
-                remaining -= cashTake
-            end
-        end
-
-        if remaining > 0 and bank > 0 then
-            local bankTake = math.min(bank, remaining)
-            if player.deductMoney('bank', bankTake, 'hotzone-combat-log') then
-                deducted += bankTake
-            end
-        end
-
-        return deducted
-    end
-
-    local citizenid = playerCitizen[src]
-    if not citizenid then
-        return 0
-    end
-
-    MySQL.update.await([[
-        UPDATE nd_characters
-        SET cash = GREATEST(cash - ?, 0)
-        WHERE charid = ?
-    ]], { amount, citizenid })
-
-    return amount
-end
-
 AddEventHandler('pvp_zones:server:zoneChanged', function(src, oldZone, newZone)
     playerZoneType[src] = newZone and newZone.type or 'world'
 
@@ -194,7 +139,7 @@ RegisterNetEvent('pvp_combat:server:tagCombat', function(targetSrc)
 end)
 
 lib.addCommand('hotzoneleave', {
-    help = 'Hotzone verlassen (ab Minute 15, endet beim nächsten Kill/Tod)',
+    help = 'Hotzone sofort verlassen',
 }, function(source)
     local zoneId = playerSession[source]
     if not zoneId then
@@ -202,19 +147,9 @@ lib.addCommand('hotzoneleave', {
         return
     end
 
-    local session = sessions[zoneId]
-    if not session then return end
-
-    local elapsed = now() - session.roundStart
-    local required = Config.RoundMinMinutes * 60
-    if elapsed < required then
-        exports['nd-pvp-bridge']:Notify(source, ('Verlassen erst nach %d Minuten möglich.'):format(Config.RoundMinMinutes), 'error')
-        return
-    end
-
-    session.leaveRequestedBy = source
-    session.leaveRequestedAt = now()
-    notifyParticipants(session, ('%s will die Runde verlassen. Nächster Kill/Tod entscheidet den Sieger.'):format(GetPlayerName(source)), 'inform')
+    removeParticipant(source)
+    playerZoneType[source] = 'world'
+    exports['nd-pvp-bridge']:Notify(source, 'Hotzone verlassen.', 'inform')
 end)
 
 AddEventHandler('baseevents:onPlayerKilled', function(killedBy)
@@ -257,25 +192,6 @@ end)
 
 AddEventHandler('playerDropped', function()
     local src = source
-
-    if playerZoneType[src] == 'hot' then
-        local partners = getCombatPartners(src)
-        if #partners > 0 then
-            local deducted = tryDeductCombatLogPenalty(src, Config.CombatLogPenalty)
-            if deducted > 0 then
-                local share = math.floor(deducted / #partners)
-                if share > 0 then
-                    for _, partner in ipairs(partners) do
-                        local player = getPlayer(partner)
-                        if player then
-                            player.addMoney('cash', share, 'hotzone-combat-log-reward')
-                            exports['nd-pvp-bridge']:Notify(partner, ('Combat-Log Belohnung: +$%d'):format(share), 'success')
-                        end
-                    end
-                end
-            end
-        end
-    end
 
     removeParticipant(src)
     playerZoneType[src] = nil
