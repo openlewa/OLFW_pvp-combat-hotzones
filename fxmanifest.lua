@@ -2,6 +2,7 @@ fx_version 'cerulean'
 game 'gta5'
 
 name 'pvp-combat-hotzones'
+author 'openlewa'
 description 'Hotzone rounds with immediate leave and no combat-log cash penalty'
 version '1.0.0'
 
